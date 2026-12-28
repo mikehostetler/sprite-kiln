@@ -17,12 +17,12 @@ npx --package=./sprite-kiln-0.0.1.tgz sprite-kiln doctor --local
 
 Use `fly auth login` or `gh auth login` if a check fails. The installer uses the selected Fly organization. It never copies your local login credentials to a Sprite.
 
-Obtain a trusted Linux release and its adjacent checksum file, such as `kiln.tar.gz` and `kiln.tar.gz.sha256`. The release must include the desktop storage configuration described below. Keep the archive private. It contains a release cookie. A checksum detects transfer errors. Verify the source of the archive independently.
+The CLI installs only stable [agentjido/jido_kiln releases](https://github.com/agentjido/jido_kiln/releases). It selects the latest published release by default. To select a specific version, use `--release vX.Y.Z` with an existing tag. New installs stop before any Fly change until the first release is available. The `--repo` option selects your private CI project. It cannot change the release source.
 
 Start the interactive installer from the project root.
 
 ```sh
-npx --package=./sprite-kiln-0.0.1.tgz sprite-kiln install --release ./work/kiln.tar.gz
+npx --package=./sprite-kiln-0.0.1.tgz sprite-kiln install
 ```
 
 Choose an organization, a Sprite name, and a private repository. The default Sprite name is `kiln-controller`. Check the plan before you approve the deployment. Fly can charge for compute and storage.
@@ -31,7 +31,7 @@ To preview the test installation without making changes, run the following comma
 
 ```sh
 npm start -- install --org eboss --controller kiln-controller \
-  --repo mikehostetler/sprite-kiln-test --release ./work/kiln.tar.gz --dry-run
+  --repo OWNER/PRIVATE_REPO --dry-run
 ```
 
 For unattended installation, replace `--dry-run` with `--yes`. When Fly requires the `access:github` label, review the permissions on the existing connector first. Add `--allow-github-label` only if this Sprite should have those permissions. An existing connector can grant access beyond the test repository.
@@ -60,13 +60,13 @@ The build uses `MIX_ENV=prod MIX_TARGET=desktop`. Jidoka starts and owns `Jidoka
 - Jidoka manages a separate search index for turn history under the same data root. It uses a key derived from the database key.
 - The private `kiln` service runs the release. Phoenix listens on loopback port 8080. The health route is `/status`.
 
-The upstream Kiln revision uses PostgreSQL. The export script applies this spike's desktop changes only to a temporary copy. Three Kiln migrations cover Orb data, CI bindings, and the fork controller state. The PostgreSQL job queue and Amp stay disabled.
+The Kiln release workflow builds the SQLite edition in a private Sprite fork. Three Kiln migrations cover Orb data, CI bindings, and the fork controller state. The PostgreSQL job queue and Amp stay disabled.
 
 ## Recovery
 
 The default settings file is `~/.config/sprite-kiln/config.json`. Set `SPRITE_KILN_CONFIG` to a different file before an installation to keep multiple controllers separate. Retain the file for future commands. It records the Fly organization, controller ID, ownership label, release digest and repository.
 
-If setup stops, rerun the same install command with the original archive and settings. The installer refuses to replace an unrelated Sprite or switch release digests. It does not delete data or stop a failed deployment automatically. Check the target in Fly if an operation times out. Storage charges can continue while the Sprite is stopped.
+If setup stops, rerun the same install command with the same tag and settings. The saved settings include the release ID, tag, source commit and archive digest. A legacy installation can still be checked in place. The installer refuses to replace an unrelated Sprite or switch release digests. It does not delete data or stop a failed deployment automatically. Check the target in Fly if an operation times out. Storage charges can continue while the Sprite is stopped.
 
 ```sh
 fly sprites info -o eboss kiln-controller
@@ -76,15 +76,11 @@ fly sprites services logs -o eboss kiln-controller kiln
 
 Treat diagnostic logs as private. Resolve the reported issue, then rerun `doctor --live`.
 
-## Build a private release
+## Release verification
 
-The build scripts are in the source repository. The npm archive contains the installer only. Use a Linux build machine with the same architecture and system libraries as the target. The development build used the default Ubuntu Sprite image, Elixir 1.20.5, OTP 29, Git, OpenSSL, a C/C++ toolchain, and SQLite development libraries.
+The installer uses `gh` on github.com, checks the project ID, and accepts a stable version tag only. It downloads `jido_kiln-linux-x86_64.tar.gz` and `SHA256SUMS` to a temporary directory. Both files must match their GitHub asset digests. The archive must also match the checksum file. The installer checks the architecture, version and commit inside the archive with `tar`. It removes the temporary files on success or failure.
 
-1. Keep the local `jido_kiln` checkout next to this repository. Run `python3 scripts/export.py` with a fresh `work/source` directory. The export starts from commit `8746eba1e61b700e5bedd90094a5a3ed09d8417b`. The same commit supplies the fork controller, supervision hook, keep-awake helper, runner setup script, and migration. Review those files before each build.
-2. Transfer the contents of `work/source` into a new private `~/kiln-build` directory on the Linux build machine. Set the directory mode to 700.
-3. Run `bash ~/kiln-build/build.sh` there. The script uses the locked desktop dependencies. It writes `~/kiln.tar.gz` and `~/kiln.tar.gz.sha256`.
-4. Run `bash scripts/prove.sh` on the build machine from a copy of this repository's script. It creates an isolated temporary database, verifies the Jidoka schema, and runs the combined migrations twice. It does not use the installed controller data.
-5. Copy the archive and checksum to the local `work/` folder. Run the installer with `--release ./work/kiln.tar.gz`.
+The CLI rejects local paths, URLs, branches, drafts and prereleases. It cannot upgrade an existing controller to a different release. See the [Kiln release procedure](https://github.com/agentjido/jido_kiln/blob/main/docs/shipping.md) for the build and publication steps.
 
 ## Test the private controller
 

@@ -55,7 +55,7 @@ export async function install(
     throw new Problem(
       "Saved Sprite ID not found. Check the Fly organization. No replacement created.",
     );
-  if (!archive && !s.id) throw new Problem("Provide a Linux release with --release.", 2);
+  if (!archive && !s.id) throw new Problem("Select a published Jido Kiln release.", 2);
   r.add(
     "plan",
     "pass",
@@ -87,7 +87,7 @@ export async function install(
   if (!services || Array.isArray(services) || typeof services !== "object")
     throw new Problem("Unexpected service list.");
   if (!Object.hasOwn(services, "kiln")) {
-    if (!archive) throw new Problem("Resume with --release and the original archive.", 2);
+    if (!archive) throw new Problem("Resume with --release and the original published tag.", 2);
     await fly.install(s, archive);
     r.add("release", "pass", "Verified archive and migrated the shared Jidoka database.");
     await fly.register(s);

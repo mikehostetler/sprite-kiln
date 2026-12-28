@@ -1,7 +1,8 @@
 import { actions, ci } from "./ci.js";
 import { Command, CommanderError } from "commander";
 import * as prompts from "@clack/prompts";
-import { digest, Problem, readState, Report, validate } from "./core.js";
+import { withRelease, tagPattern } from "./release.js";
+import { Problem, readState, Report, validate } from "./core.js";
 import { Fly } from "./fly.js";
 import { local, doctor, reference } from "./doctor.js";
 import { install, plan } from "./install.js";
@@ -29,7 +30,7 @@ cli.configureOutput({
 options(cli.command("install", { isDefault: true }))
   .description("Install or resume a private controller")
   .option("--yes", "Approve the paid deployment without prompts")
-  .option("--release <file>", "Trusted Linux archive with .sha256 sidecar")
+  .option("--release <tag>", "Stable agentjido/jido_kiln tag (default latest or saved tag)")
   .option("--dry-run", "Inspect only")
   .option("--allow-github-label", "Allow access:github on the managed controller")
   .action((o) => main("install", o));
@@ -82,6 +83,11 @@ type Options = {
   allowGithubLabel?: boolean;
 };
 async function main(mode: "install" | "doctor", o: Options) {
+  if (o.release !== undefined && !tagPattern.test(o.release))
+    throw new Problem(
+      "Use --release vX.Y.Z from agentjido/jido_kiln. Local archives and URLs are unsupported.",
+      2,
+    );
   if (o.live && o.local) throw new Problem("Choose either --local or --live.", 2);
   if (!json) console.log("\nSprite Kiln · " + mode + "\n");
   const { orgs, user } = await local(report);
@@ -139,18 +145,6 @@ async function main(mode: "install" | "doctor", o: Options) {
     await doctor(report, fly, s, !!o.live, expected);
     return;
   }
-  const archive =
-    o.release ??
-    (!previous?.id && ask
-      ? value<string>(
-          await prompts.text({
-            message: "Path to the Linux release (.tar.gz)",
-          }),
-        )
-      : undefined);
-  const hash = archive ? digest(archive) : previous?.digest;
-  if (!hash) throw new Problem("Specify --release <file> with its .sha256 sidecar.", 2);
-  const state = plan(t, previous, hash);
   const expected = await reference(report, repository, user.id);
   if (!expected) return;
   const confirm = async (message: string) => {
@@ -159,17 +153,34 @@ async function main(mode: "install" | "doctor", o: Options) {
       throw new Problem("Use --yes for unattended installation after reviewing --dry-run.", 2);
     return true;
   };
-  await install(
-    report,
-    fly,
-    state,
-    archive,
-    expected,
-    !!o.dryRun,
-    !!o.allowGithubLabel,
-    confirm,
-    ask,
-  );
+  const apply = async (state: ReturnType<typeof plan>, archive?: string) => {
+    await install(
+      report,
+      fly,
+      state,
+      archive,
+      expected,
+      !!o.dryRun,
+      !!o.allowGithubLabel,
+      confirm,
+      ask,
+    );
+  };
+  // A legacy installation can be checked in place, never reinstalled from a local path.
+  if (previous?.id && !previous.release && !o.release)
+    return apply(plan(t, previous, previous.digest));
+  return withRelease(o.release ?? previous?.release?.tag, async ({ path, hash, source }) => {
+    const state = plan(t, previous, hash);
+    if (
+      previous?.release &&
+      (previous.release.id !== source.id ||
+        previous.release.tag !== source.tag ||
+        previous.release.revision !== source.revision)
+    )
+      throw new Problem("Saved release identity changed. No changes made.");
+    report.add("source", "pass", "agentjido/jido_kiln " + source.tag + " at " + source.revision);
+    return apply({ ...state, release: source }, path);
+  });
 }
 let code = 0;
 try {

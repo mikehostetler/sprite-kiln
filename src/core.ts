@@ -2,7 +2,8 @@ import { execa, ExecaError } from "execa";
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { randomUUID, createHash } from "node:crypto";
+import type { Source } from "./release.js";
+import { randomUUID } from "node:crypto";
 
 export type Target = { org: string; controller: string; repository: string };
 export type State = Target & {
@@ -10,6 +11,7 @@ export type State = Target & {
   marker: string;
   digest: string;
   schemaVersion: 1;
+  release?: Source;
 };
 export type Sprite = {
   id: string;
@@ -88,6 +90,11 @@ export function readState(): State | undefined {
     validate(s);
     if (
       s.schemaVersion !== 1 ||
+      ("release" in s &&
+        (!s.release ||
+          !/^v\d+\.\d+\.\d+$/.test(s.release.tag) ||
+          !/^[a-f0-9]{40}$/.test(s.release.revision) ||
+          !Number.isSafeInteger(s.release.id))) ||
       !/^kiln:[a-f0-9-]{36}$/.test(s.marker) ||
       !/^([a-f0-9]{64})$/.test(s.digest) ||
       ("id" in s && (typeof s.id !== "string" || !s.id))
@@ -107,21 +114,6 @@ export function save(s: State) {
     mode: 0o600,
   });
   renameSync(temp, path);
-}
-export function digest(path: string) {
-  try {
-    const sum = readFileSync(path + ".sha256", "utf8")
-      .trim()
-      .split(/\s+/)[0];
-    if (
-      !/^[a-f0-9]{64}$/.test(sum) ||
-      createHash("sha256").update(readFileSync(path)).digest("hex") !== sum
-    )
-      throw Error();
-    return sum;
-  } catch {
-    throw new Problem("Provide a trusted Linux archive and matching <archive>.sha256 file.", 2);
-  }
 }
 export const run = async (bin: string, args: string[], input?: string, timeout = 30000) => {
   try {

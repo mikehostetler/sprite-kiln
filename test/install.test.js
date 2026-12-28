@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Fly } from "../dist/fly.js";
 import { install, plan } from "../dist/install.js";
 import { local, doctor, running } from "../dist/doctor.js";
-import { Report, digest, readState } from "../dist/core.js";
+import { Report, readState } from "../dist/core.js";
 const t = {
   org: "personal",
   controller: "kiln-controller-dev",
@@ -135,12 +135,8 @@ test("passive doctor never wakes a sleeping controller", async () => {
   assert.equal(r.failed, false);
   assert.equal(r.checks.at(-1).status, "skip");
 });
-test("reject changed releases and corrupted archives", () => {
+test("reject changed release digests", () => {
   config();
-  const file = process.env.SPRITE_KILN_CONFIG + ".tgz";
-  writeFileSync(file, "corrupt");
-  writeFileSync(file + ".sha256", hash);
-  assert.throws(() => digest(file), /matching/);
   assert.throws(() => plan(t, plan(t, undefined, hash), "b".repeat(64)), /upgrade/);
 });
 test("a missing tool is reported with a recovery step", async () => {
