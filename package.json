@@ -1,0 +1,38 @@
+{
+  "name": "sprite-kiln",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Install a private Jido Kiln controller on Fly Sprites",
+  "type": "module",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "bin": {
+    "sprite-kiln": "bin/sprite-kiln.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "scripts/activate.sh",
+    "scripts/verify.py",
+    "scripts/live.sh"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prepack": "npm run build",
+    "start": "node bin/sprite-kiln.js",
+    "test": "npm run build && node --test test/*.test.js",
+    "format": "prettier --write src test package.json tsconfig.json",
+    "fork-test": "npm run build && node bin/sprite-kiln.js ci run"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.1",
+    "commander": "^14.0.3",
+    "execa": "^9.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3"
+  }
+}
